@@ -1,0 +1,139 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+
+:root {
+  --fb-bg: #f3f0e8;
+  --fb-dot: #d6d0c4;
+  --fb-surface: #ffffff;
+  --fb-surface-2: #f8f6f0;
+  --fb-border: #dcd6c8;
+  --fb-text: #1f1e1b;
+  --fb-text-muted: #656057;
+  --fb-accent: #7c3aed;
+  --fb-accent-hover: #6d28d9;
+  --fb-shadow: 0 4px 16px rgba(24, 20, 15, 0.08);
+  --fb-shadow-lg: 0 12px 32px rgba(24, 20, 15, 0.16);
+
+  --fb-note-human-bg: #fff0f6;
+  --fb-note-human-border: #ec4899;
+  --fb-note-human-text: #831843;
+
+  --fb-note-agent-bg: #f4f7fb;
+  --fb-note-agent-border: #94a3b8;
+  --fb-note-agent-text: #1e293b;
+
+  --fb-note-todo-bg: #fffbeb;
+  --fb-note-todo-border: #d97706;
+  --fb-note-todo-text: #78350f;
+
+  --fb-note-decision-bg: #f0fdf4;
+  --fb-note-decision-border: #16a34a;
+  --fb-note-decision-text: #14532d;
+
+  --fb-section-bg: rgba(255, 255, 255, 0.55);
+  --fb-section-border: #cfc8b8;
+}
+
+[data-theme="dark"] {
+  --fb-bg: #151419;
+  --fb-dot: #2b2933;
+  --fb-surface: #1e1d24;
+  --fb-surface-2: #26252e;
+  --fb-border: #363442;
+  --fb-text: #ece9e1;
+  --fb-text-muted: #9e998e;
+  --fb-accent: #a78bfa;
+  --fb-accent-hover: #8b5cf6;
+  --fb-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+  --fb-shadow-lg: 0 16px 40px rgba(0, 0, 0, 0.55);
+
+  --fb-note-human-bg: #2e1825;
+  --fb-note-human-border: #f472b6;
+  --fb-note-human-text: #fbcfe8;
+
+  --fb-note-agent-bg: #1c2230;
+  --fb-note-agent-border: #475569;
+  --fb-note-agent-text: #e2e8f0;
+
+  --fb-note-todo-bg: #2b2214;
+  --fb-note-todo-border: #f59e0b;
+  --fb-note-todo-text: #fde68a;
+
+  --fb-note-decision-bg: #14281d;
+  --fb-note-decision-border: #22c55e;
+  --fb-note-decision-text: #bbf7d0;
+
+  --fb-section-bg: rgba(30, 29, 36, 0.55);
+  --fb-section-border: #3a3847;
+}
+
+@theme inline {
+  --color-canvas: var(--fb-bg);
+  --color-canvas-dot: var(--fb-dot);
+  --color-surface: var(--fb-surface);
+  --color-surface-subtle: var(--fb-surface-2);
+  --color-border: var(--fb-border);
+  --color-ink: var(--fb-text);
+  --color-ink-muted: var(--fb-text-muted);
+  --color-accent: var(--fb-accent);
+  --color-accent-hover: var(--fb-accent-hover);
+
+  --color-section-bg: var(--fb-section-bg);
+  --color-section-border: var(--fb-section-border);
+
+  --color-note-human-bg: var(--fb-note-human-bg);
+  --color-note-human-border: var(--fb-note-human-border);
+  --color-note-human-ink: var(--fb-note-human-text);
+
+  --color-note-agent-bg: var(--fb-note-agent-bg);
+  --color-note-agent-border: var(--fb-note-agent-border);
+  --color-note-agent-ink: var(--fb-note-agent-text);
+
+  --color-note-todo-bg: var(--fb-note-todo-bg);
+  --color-note-todo-border: var(--fb-note-todo-border);
+  --color-note-todo-ink: var(--fb-note-todo-text);
+
+  --color-note-decision-bg: var(--fb-note-decision-bg);
+  --color-note-decision-border: var(--fb-note-decision-border);
+  --color-note-decision-ink: var(--fb-note-decision-text);
+
+  --shadow-card: var(--fb-shadow);
+  --shadow-float: var(--fb-shadow-lg);
+}
+
+@layer base {
+  html,
+  body,
+  #root {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    overflow: hidden;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+    background-color: var(--fb-bg);
+    color: var(--fb-text);
+    user-select: none;
+  }
+}
+
+.fb-dot-grid {
+  background-image: radial-gradient(circle, var(--fb-dot) 1.25px, transparent 1.25px);
+}
+
+.fb-checker {
+  background-image:
+    linear-gradient(45deg, #2b2a33 25%, transparent 25%),
+    linear-gradient(-45deg, #2b2a33 25%, transparent 25%),
+    linear-gradient(45deg, transparent 75%, #2b2a33 75%),
+    linear-gradient(-45deg, transparent 75%, #2b2a33 75%);
+  background-size: 16px 16px;
+  background-position: 0 0, 0 8px, 8px -8px, -8px 0;
+  background-color: #3a3946;
+}
+
+.fb-pixelated {
+  image-rendering: pixelated;
+  image-rendering: crisp-edges;
+}

@@ -1,0 +1,50 @@
+{
+  "name": "frameboard",
+  "version": "0.1.0",
+  "description": "Local-first infinite visual storyboard, animation inspector & redline studio for Human <-> AI Agent collaboration.",
+  "type": "module",
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/chinkogui/frameboard.git"
+  },
+  "homepage": "https://github.com/chinkogui/frameboard#readme",
+  "bugs": {
+    "url": "https://github.com/chinkogui/frameboard/issues"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  },
+  "bin": {
+    "frameboard": "./bin/cli.mjs"
+  },
+  "files": [
+    "bin",
+    "server",
+    "dist/web",
+    "README.md"
+  ],
+  "scripts": {
+    "dev": "concurrently -k -n server,web -c cyan,magenta \"node bin/cli.mjs --dev\" \"vite\"",
+    "dev:server": "node bin/cli.mjs --dev",
+    "dev:web": "vite",
+    "build": "tsc --noEmit && vite build",
+    "typecheck": "tsc --noEmit",
+    "start": "node bin/cli.mjs"
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.1.0",
+    "@types/node": "^22.0.0",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "@vitejs/plugin-react": "^4.4.1",
+    "concurrently": "^9.1.2",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "tailwindcss": "^4.1.0",
+    "typescript": "^5.8.3",
+    "vite": "^6.3.5",
+    "zustand": "^5.0.5"
+  }
+}
