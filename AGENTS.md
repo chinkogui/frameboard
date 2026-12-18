@@ -49,14 +49,16 @@ Flags CLI equivalentes (sobrescrevem o arquivo de config):
 
 ### Endpoints da API local (incluindo Tempo Real / LLM)
 - `GET /api/config` — retorna a configuração resolvida para o frontend (`title`, `author`, `boardsDir`, `assetsDirs`, `defaultRendering`, `autoDetectSpritesheet`).
-- `GET /api/events` — stream **SSE (`Server-Sent Events`)** em tempo real; emite `card:added`, `card:updated`, `card:deleted`, `arrow:added`, `arrow:deleted` e `board:created` para o navegador atualizar o canvas sem reload e sem conflito de auto-save.
+- `GET /api/events` — stream **SSE (`Server-Sent Events`)** em tempo real; emite `card:added`, `card:updated`, `card:deleted`, `arrow:added`, `arrow:deleted`, `thread:added`, `thread:updated`, `thread:deleted`, `session:status` e `board:created` para o navegador atualizar o canvas sem reload e sem conflito de auto-save.
 - `GET /api/boards` / `POST /api/boards` — lista ou cria boards.
-- `GET /api/boards/:id` / `PUT /api/boards/:id` — lê ou salva um board JSON completo.
-- `GET /api/boards/:id/summary` — resumo enxuto do board (seções, cards, setas e redlines, **sem** os pontos brutos de `strokes`) otimizado para LLMs economizarem tokens.
+- `GET /api/boards/:id` / `PUT /api/boards/:id` — lê ou salva um board JSON completo (`PUT` preserva `threads` existentes para evitar conflitos com respostas concorrentes).
+- `GET /api/boards/:id/summary` — resumo enxuto do board (seções, cards, setas, redlines e threads abertas, **sem** os pontos brutos de `strokes`) otimizado para LLMs economizarem tokens.
 - `POST /api/boards/:id/cards` — adiciona 1 card com auto-posicionamento opcional (`sectionId` ou `targetCardId`, criando seta tracejada automaticamente quando `targetCardId` é informado) e dispara SSE.
 - `PATCH /api/boards/:id/cards/:cardId` — atualiza apenas os campos alterados de um card e dispara SSE.
-- `DELETE /api/boards/:id/cards/:cardId` — remove card + setas ligadas e dispara SSE.
+- `DELETE /api/boards/:id/cards/:cardId` — remove card + setas e threads ancoradas ao card e dispara SSE.
 - `POST /api/boards/:id/arrows` / `DELETE /api/boards/:id/arrows/:arrowId` — cria ou remove seta e dispara SSE.
+- `GET/POST /api/boards/:id/threads`, `POST /api/boards/:id/threads/:threadId/messages`, `PATCH/DELETE /api/boards/:id/threads/:threadId` — ciclo completo de threads (ancoradas em card ou ponto `(x, y)`) com histórico de mensagens, resolução e notificação imediata para a sessão pareada.
+- `POST /api/sessions`, `GET /api/sessions/:code/status`, `GET /api/sessions/:code/wait` — pareamento de sessão em tempo real com fila de eventos e long-polling para acordar agentes locais.
 - `POST /api/boards/:id/export` — salva o board e gera `<boardsDir>/_snapshots/<id>_context.md`.
 - `GET /api/assets` — lista imagens (`.png`, `.gif`, `.webp`, `.jpg`, `.jpeg`, `.svg`) com dimensões PNG quando aplicável.
 - `GET /repo/*` — serve arquivos estáticos de dentro do `root` alvo com proteção estrita contra path traversal.
@@ -66,6 +68,8 @@ Flags CLI equivalentes (sobrescrevem o arquivo de config):
 - `frameboard note add <boardId> --title "..." --text "..." [--role agent|decision|todo|human] [--section <secId>] [--target <cardId>]`
 - `frameboard card <add|patch|delete> <boardId> [cardId] [flags]`
 - `frameboard arrow <add|delete> <boardId> [arrowId] [flags]`
+- `frameboard thread <open|reply|resolve|reopen|list|delete> <boardId> [threadId] [flags]`
+- `frameboard listen <sessionCode> [--timeout <seconds>]` — aguarda em long-polling eventos de threads vindos do board pareado.
 - Todos batem automaticamente na API local se o servidor estiver rodando (`mode: "live"` → atualiza o navegador via SSE) ou aplicam direto no JSON se o servidor estiver offline (`mode: "offline"`).
 
 ---

@@ -217,7 +217,55 @@ function BoardCardTitle({
 }
 
 function BoardCardActions({ children }: { children: ReactNode }) {
-  return <div className="flex shrink-0 items-center gap-1">{children}</div>;
+  const { card } = useBoardCardContext();
+  const threads = useFrameboardStore((s) => s.board?.threads || []);
+  const openThreadDrawer = useFrameboardStore((s) => s.openThreadDrawer);
+  const startDraftThread = useFrameboardStore((s) => s.startDraftThread);
+
+  const cardThreads = threads.filter(
+    (t) => t.status === 'open' && t.anchor.type === 'card' && t.anchor.cardId === card.id
+  );
+  const totalMessages = cardThreads.reduce((sum, t) => sum + t.messages.length, 0);
+  const hasAgentReply = cardThreads.some(
+    (t) => t.messages[t.messages.length - 1]?.role === 'agent'
+  );
+
+  return (
+    <div className="flex shrink-0 items-center gap-1">
+      {card.type !== 'section' &&
+        (cardThreads.length > 0 ? (
+          <button
+            type="button"
+            title={`Abrir thread deste card (${cardThreads.length} aberta${cardThreads.length > 1 ? 's' : ''})`}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              openThreadDrawer(cardThreads[0].id);
+            }}
+            className={`flex h-6 cursor-pointer items-center gap-1 rounded-full px-1.5 text-[10px] font-bold text-white transition hover:opacity-90 ${
+              hasAgentReply ? 'bg-indigo-600' : 'bg-accent'
+            }`}
+          >
+            <span>💬</span>
+            <span>{totalMessages}</span>
+          </button>
+        ) : (
+          <button
+            type="button"
+            title="Abrir thread neste card"
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              startDraftThread({ type: 'card', cardId: card.id });
+            }}
+            className="flex h-6 w-6 cursor-pointer items-center justify-center rounded-md text-[11px] text-ink-muted opacity-55 transition hover:bg-surface-subtle hover:text-ink hover:opacity-100"
+          >
+            💬
+          </button>
+        ))}
+      {children}
+    </div>
+  );
 }
 
 function BoardCardIconButton({

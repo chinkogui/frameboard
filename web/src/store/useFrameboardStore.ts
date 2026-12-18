@@ -1,11 +1,16 @@
 import { create } from 'zustand';
 import {
   createBoardApi,
+  createOrGetSessionApi,
+  createThreadApi,
+  deleteThreadApi,
   exportBoardApi,
   fetchAssets,
   fetchBoard,
   fetchBoards,
   fetchConfig,
+  patchThreadApi,
+  replyThreadApi,
   saveBoardApi,
 } from '../api/client';
 import type {
@@ -14,11 +19,15 @@ import type {
   Board,
   BoardCardData,
   BoardSummary,
+  BoardThread,
   NoteCard,
   NoteRole,
   ProjectAsset,
+  SessionInfo,
   Stroke,
   ThemeMode,
+  ThreadAnchor,
+  ThreadStatus,
   ToolType,
   Viewport,
 } from '../types/board';
@@ -50,6 +59,11 @@ interface FrameboardState {
 
   inspectorCardId: string | null;
   assetPickerOpen: boolean;
+
+  threadDrawerOpen: boolean;
+  activeThreadId: string | null;
+  draftThreadAnchor: ThreadAnchor | null;
+  session: SessionInfo | null;
 
   bootstrap: () => Promise<void>;
   loadBoardList: (selectId?: string | null) => Promise<void>;
@@ -107,11 +121,25 @@ interface FrameboardState {
   openAssetPicker: () => void;
   closeAssetPicker: () => void;
 
+  openThreadDrawer: (threadId?: string | null) => void;
+  closeThreadDrawer: () => void;
+  startDraftThread: (anchor: ThreadAnchor) => void;
+  cancelDraftThread: () => void;
+  createThread: (anchor: ThreadAnchor, text: string, title?: string) => Promise<BoardThread | null>;
+  replyToThread: (threadId: string, text: string) => Promise<BoardThread | null>;
+  setThreadStatus: (threadId: string, status: ThreadStatus) => Promise<void>;
+  deleteThread: (threadId: string) => Promise<void>;
+  ensureSession: (regenerate?: boolean) => Promise<SessionInfo | null>;
+
   applyRemoteCardAdded: (boardId: string, card: BoardCardData, arrow?: Arrow | null) => void;
   applyRemoteCardUpdated: (boardId: string, card: BoardCardData) => void;
   applyRemoteCardDeleted: (boardId: string, cardId: string) => void;
   applyRemoteArrowAdded: (boardId: string, arrow: Arrow) => void;
   applyRemoteArrowDeleted: (boardId: string, arrowId: string) => void;
+  applyRemoteThreadAdded: (boardId: string, thread: BoardThread) => void;
+  applyRemoteThreadUpdated: (boardId: string, thread: BoardThread) => void;
+  applyRemoteThreadDeleted: (boardId: string, threadId: string) => void;
+  applyRemoteSessionStatus: (session: SessionInfo) => void;
 }
 
 const DEFAULT_CONFIG: AppConfig = {
@@ -141,6 +169,7 @@ function getToolHint(tool: ToolType): string | null {
   if (tool === 'arrow') return 'Clique no card de origem e depois no card de destino (Esc cancela)';
   if (tool === 'pen') return 'Desenhe livremente sobre qualquer card (ex: X vermelho ou círculo)';
   if (tool === 'eraser') return 'Clique sobre um risco ou seta para apagar';
+  if (tool === 'comment') return 'Clique em qualquer ponto do canvas ou card para abrir uma thread (Esc cancela)';
   return null;
 }
 
@@ -165,6 +194,11 @@ export const useFrameboardStore = create<FrameboardState>((set, get) => ({
 
   inspectorCardId: null,
   assetPickerOpen: false,
+
+  threadDrawerOpen: false,
+  activeThreadId: null,
+  draftThreadAnchor: null,
+  session: null,
 
   bootstrap: async () => {
     try {
@@ -194,6 +228,7 @@ export const useFrameboardStore = create<FrameboardState>((set, get) => ({
     if (!board.cards) board.cards = [];
     if (!board.arrows) board.arrows = [];
     if (!board.strokes) board.strokes = [];
+    if (!board.threads) board.threads = [];
     set({
       board,
       undoStack: [],
@@ -201,7 +236,10 @@ export const useFrameboardStore = create<FrameboardState>((set, get) => ({
       dirty: false,
       selectedId: null,
       arrowSourceId: null,
+      activeThreadId: null,
+      draftThreadAnchor: null,
     });
+    void get().ensureSession(false);
   },
 
   createBoard: async (id: string, title?: string) => {
@@ -540,6 +578,139 @@ export const useFrameboardStore = create<FrameboardState>((set, get) => ({
   },
   closeAssetPicker: () => set({ assetPickerOpen: false }),
 
+  openThreadDrawer: (threadId = null) =>
+    set((s) => ({
+      threadDrawerOpen: true,
+      activeThreadId: threadId !== undefined ? threadId : s.activeThreadId,
+      draftThreadAnchor: threadId ? null : s.draftThreadAnchor,
+    })),
+
+  closeThreadDrawer: () =>
+    set({
+      threadDrawerOpen: false,
+      activeThreadId: null,
+      draftThreadAnchor: null,
+    }),
+
+  startDraftThread: (anchor) =>
+    set({
+      threadDrawerOpen: true,
+      activeThreadId: null,
+      draftThreadAnchor: anchor,
+      tool: 'select',
+      hint: null,
+    }),
+
+  cancelDraftThread: () => set({ draftThreadAnchor: null }),
+
+  createThread: async (anchor, text, title = '') => {
+    const { board, config } = get();
+    if (!board || !text.trim()) return null;
+    try {
+      const res = await createThreadApi(board.id, {
+        anchor,
+        text: text.trim(),
+        title: title.trim() || undefined,
+        role: 'human',
+        author: config.author,
+      });
+      set((s) => {
+        if (!s.board || s.board.id !== board.id) return s;
+        const exists = s.board.threads.some((t) => t.id === res.thread.id);
+        const threads = exists
+          ? s.board.threads.map((t) => (t.id === res.thread.id ? res.thread : t))
+          : [...s.board.threads, res.thread];
+        return {
+          board: { ...s.board, threads },
+          activeThreadId: res.thread.id,
+          draftThreadAnchor: null,
+          threadDrawerOpen: true,
+        };
+      });
+      return res.thread;
+    } catch {
+      get().showToast('Erro ao criar thread');
+      return null;
+    }
+  },
+
+  replyToThread: async (threadId, text) => {
+    const { board, config } = get();
+    if (!board || !text.trim()) return null;
+    try {
+      const res = await replyThreadApi(board.id, threadId, {
+        text: text.trim(),
+        role: 'human',
+        author: config.author,
+      });
+      set((s) => {
+        if (!s.board || s.board.id !== board.id) return s;
+        return {
+          board: {
+            ...s.board,
+            threads: s.board.threads.map((t) => (t.id === res.thread.id ? res.thread : t)),
+          },
+        };
+      });
+      return res.thread;
+    } catch {
+      get().showToast('Erro ao enviar resposta');
+      return null;
+    }
+  },
+
+  setThreadStatus: async (threadId, status) => {
+    const { board } = get();
+    if (!board) return;
+    try {
+      const res = await patchThreadApi(board.id, threadId, { status });
+      set((s) => {
+        if (!s.board || s.board.id !== board.id) return s;
+        return {
+          board: {
+            ...s.board,
+            threads: s.board.threads.map((t) => (t.id === res.thread.id ? res.thread : t)),
+          },
+        };
+      });
+      get().showToast(status === 'resolved' ? 'Thread resolvida' : 'Thread reaberta');
+    } catch {
+      get().showToast('Erro ao atualizar thread');
+    }
+  },
+
+  deleteThread: async (threadId) => {
+    const { board, activeThreadId } = get();
+    if (!board) return;
+    try {
+      await deleteThreadApi(board.id, threadId);
+      set((s) => {
+        if (!s.board || s.board.id !== board.id) return s;
+        return {
+          board: {
+            ...s.board,
+            threads: s.board.threads.filter((t) => t.id !== threadId),
+          },
+          activeThreadId: activeThreadId === threadId ? null : activeThreadId,
+        };
+      });
+    } catch {
+      get().showToast('Erro ao remover thread');
+    }
+  },
+
+  ensureSession: async (regenerate = false) => {
+    const { board } = get();
+    if (!board) return null;
+    try {
+      const res = await createOrGetSessionApi(board.id, regenerate);
+      set({ session: res.session });
+      return res.session;
+    } catch {
+      return null;
+    }
+  },
+
   applyRemoteCardAdded: (boardId, card, arrow) => {
     const { board } = get();
     if (!board || board.id !== boardId) return;
@@ -595,5 +766,51 @@ export const useFrameboardStore = create<FrameboardState>((set, get) => ({
         arrows: board.arrows.filter((a) => a.id !== arrowId),
       },
     });
+  },
+
+  applyRemoteThreadAdded: (boardId, thread) => {
+    const { board } = get();
+    if (!board || board.id !== boardId) return;
+    const exists = board.threads.some((t) => t.id === thread.id);
+    const threads = exists
+      ? board.threads.map((t) => (t.id === thread.id ? thread : t))
+      : [...board.threads, thread];
+    set({ board: { ...board, threads } });
+    const last = thread.messages[thread.messages.length - 1];
+    if (last?.role === 'agent') {
+      get().showToast(`Nova thread do Agente: ${thread.title || last.text.slice(0, 36)}`);
+    }
+  },
+
+  applyRemoteThreadUpdated: (boardId, thread) => {
+    const { board } = get();
+    if (!board || board.id !== boardId) return;
+    const exists = board.threads.some((t) => t.id === thread.id);
+    const threads = exists
+      ? board.threads.map((t) => (t.id === thread.id ? thread : t))
+      : [...board.threads, thread];
+    set({ board: { ...board, threads } });
+    const last = thread.messages[thread.messages.length - 1];
+    if (last?.role === 'agent') {
+      get().showToast(`Agente respondeu na thread: ${thread.title || thread.id}`);
+    }
+  },
+
+  applyRemoteThreadDeleted: (boardId, threadId) => {
+    const { board, activeThreadId } = get();
+    if (!board || board.id !== boardId) return;
+    set({
+      board: {
+        ...board,
+        threads: board.threads.filter((t) => t.id !== threadId),
+      },
+      activeThreadId: activeThreadId === threadId ? null : activeThreadId,
+    });
+  },
+
+  applyRemoteSessionStatus: (session) => {
+    const { board } = get();
+    if (!board || session.boardId !== board.id) return;
+    set({ session });
   },
 }));

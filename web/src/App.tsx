@@ -2,11 +2,13 @@ import { useEffect, useRef } from 'react';
 import { AssetPickerModal } from './components/asset-picker/AssetPickerModal';
 import { CanvasViewport } from './components/canvas/CanvasViewport';
 import { AnimationInspectorModal } from './components/inspector/AnimationInspectorModal';
+import { SessionPopover } from './components/session/SessionPopover';
+import { BoardThreadPanel } from './components/threads/ThreadDrawer';
 import { Topbar } from './components/topbar/Topbar';
 import { Toolbar } from './components/ui/Toolbar';
 import { useLiveSync } from './hooks/useLiveSync';
 import { useFrameboardStore } from './store/useFrameboardStore';
-import type { SectionCard } from './types/board';
+import type { SectionCard, ThreadAnchor } from './types/board';
 
 const PEN_SWATCHES = [
   { color: '#e11d48', title: 'Vermelho (X / Revisar)' },
@@ -28,6 +30,7 @@ export function App() {
   const dirty = useFrameboardStore((s) => s.dirty);
   const canUndo = useFrameboardStore((s) => s.undoStack.length > 0);
   const canRedo = useFrameboardStore((s) => s.redoStack.length > 0);
+  const threadDrawerOpen = useFrameboardStore((s) => s.threadDrawerOpen);
 
   const bootstrap = useFrameboardStore((s) => s.bootstrap);
   const loadBoard = useFrameboardStore((s) => s.loadBoard);
@@ -43,6 +46,8 @@ export function App() {
   const fitAll = useFrameboardStore((s) => s.fitAll);
   const addNoteAtCenter = useFrameboardStore((s) => s.addNoteAtCenter);
   const openAssetPicker = useFrameboardStore((s) => s.openAssetPicker);
+  const openThreadDrawer = useFrameboardStore((s) => s.openThreadDrawer);
+  const closeThreadDrawer = useFrameboardStore((s) => s.closeThreadDrawer);
   const undo = useFrameboardStore((s) => s.undo);
   const redo = useFrameboardStore((s) => s.redo);
 
@@ -93,6 +98,8 @@ export function App() {
         store.setTool('pen');
       } else if (key === 'a') {
         store.setTool('arrow');
+      } else if (key === 'c') {
+        store.setTool('comment');
       } else if (key === 'e') {
         store.setTool('eraser');
       } else if (key === 'n') {
@@ -108,6 +115,7 @@ export function App() {
         store.setTool('select');
         store.closeInspector();
         store.closeAssetPicker();
+        store.closeThreadDrawer();
       } else if ((e.key === 'Delete' || e.key === 'Backspace') && store.selectedId) {
         store.deleteCard(store.selectedId);
       }
@@ -120,7 +128,21 @@ export function App() {
   const sections = (board?.cards || []).filter(
     (c): c is SectionCard => c.type === 'section'
   );
+  const openThreadCount = (board?.threads || []).filter((t) => t.status === 'open').length;
   const zoomPercent = Math.round((board?.viewport?.zoom ?? 0.75) * 100);
+
+  const focusAnchor = (anchor: ThreadAnchor) => {
+    const { width, height } = getViewportSize();
+    const effectiveWidth = Math.max(320, width - 370);
+    if (anchor.type === 'card') {
+      const card = board?.cards.find((c) => c.id === anchor.cardId);
+      if (card) {
+        focusRect(card.x, card.y, card.w, card.h, effectiveWidth, height, 80);
+      }
+      return;
+    }
+    focusRect(anchor.x - 160, anchor.y - 120, 320, 240, effectiveWidth, height, 60);
+  };
 
   const handleNewBoard = () => {
     const name = window.prompt('ID do novo board (ex: level1_review, ui_flow):');
@@ -169,6 +191,13 @@ export function App() {
         </Topbar.Center>
 
         <Topbar.Right>
+          <SessionPopover />
+          <Topbar.Button
+            title="Abrir painel de threads"
+            onClick={() => (threadDrawerOpen ? closeThreadDrawer() : openThreadDrawer(null))}
+          >
+            💬 {openThreadCount}
+          </Topbar.Button>
           <Topbar.Button
             title="Pausar/Retomar animações"
             onClick={toggleGlobalPlaying}
@@ -258,6 +287,13 @@ export function App() {
             onClick={() => setTool('arrow')}
           />
           <Toolbar.Button
+            icon="💬"
+            label="Thread"
+            title="Abrir thread em qualquer ponto do canvas (C)"
+            active={tool === 'comment'}
+            onClick={() => setTool('comment')}
+          />
+          <Toolbar.Button
             icon="⌫"
             label="Apagar"
             title="Apagar risco ou seta (E)"
@@ -313,6 +349,7 @@ export function App() {
         </Toolbar.Group>
       </Toolbar>
 
+      <BoardThreadPanel onFocusAnchor={focusAnchor} />
       <AnimationInspectorModal />
       <AssetPickerModal getViewportSize={getViewportSize} />
     </div>

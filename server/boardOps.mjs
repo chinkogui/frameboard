@@ -23,6 +23,7 @@ export async function readBoard(config, rawId) {
   if (!board.cards) board.cards = [];
   if (!board.arrows) board.arrows = [];
   if (!board.strokes) board.strokes = [];
+  if (!board.threads) board.threads = [];
   if (!board.viewport) board.viewport = { x: 100, y: 100, zoom: 0.75 };
   return board;
 }
@@ -115,6 +116,29 @@ export function buildBoardSummary(board) {
     }
   }
 
+  const allThreads = board.threads || [];
+  const openThreads = allThreads
+    .filter((t) => (t.status || 'open') === 'open')
+    .map((t) => ({
+      id: t.id,
+      title: t.title || '',
+      status: 'open',
+      anchor: t.anchor,
+      context: resolveThreadAnchorContext(board, t.anchor),
+      updatedAt: t.updatedAt,
+      messages: t.messages || [],
+    }));
+  const resolvedThreads = allThreads
+    .filter((t) => t.status === 'resolved')
+    .map((t) => ({
+      id: t.id,
+      title: t.title || (t.messages?.[0]?.text || '').slice(0, 60),
+      status: 'resolved',
+      anchor: t.anchor,
+      messageCount: (t.messages || []).length,
+      updatedAt: t.updatedAt,
+    }));
+
   return {
     id: board.id,
     title: board.title || board.id,
@@ -126,11 +150,15 @@ export function buildBoardSummary(board) {
       cards: cards.length,
       arrows: (board.arrows || []).length,
       strokes: (board.strokes || []).length,
+      threadsOpen: openThreads.length,
+      threadsResolved: resolvedThreads.length,
     },
     sections,
     cards,
     arrows: board.arrows || [],
     redlines,
+    threads: openThreads,
+    resolvedThreads,
   };
 }
 
@@ -276,6 +304,9 @@ export function deleteCardFromBoard(board, cardId) {
   board.cards = board.cards.filter((c) => c.id !== cardId);
   if (board.cards.length === before) return null;
   board.arrows = board.arrows.filter((a) => a.from !== cardId && a.to !== cardId);
+  board.threads = (board.threads || []).filter(
+    (t) => !(t.anchor?.type === 'card' && t.anchor.cardId === cardId)
+  );
   return { board, cardId };
 }
 
@@ -298,4 +329,167 @@ export function deleteArrowFromBoard(board, arrowId) {
   board.arrows = board.arrows.filter((a) => a.id !== arrowId);
   if (board.arrows.length === before) return null;
   return { board, arrowId };
+}
+
+export function resolveThreadAnchorContext(board, anchor) {
+  const cards = board.cards || [];
+  if (anchor?.type === 'card') {
+    const card = cards.find((c) => c.id === anchor.cardId);
+    if (!card) return { sectionTitle: 'Geral', card: null };
+    const sec = findSectionFor(board, card.x, card.y);
+    return {
+      sectionId: sec?.id || null,
+      sectionTitle: sec?.title || 'Geral',
+      card: {
+        id: card.id,
+        type: card.type,
+        title: card.title || card.id,
+        src: card.src || undefined,
+        caption: card.caption || undefined,
+      },
+    };
+  }
+  if (anchor?.type === 'point') {
+    const sec = findSectionFor(board, anchor.x, anchor.y);
+    const hitCard = cards.find(
+      (c) =>
+        c.type !== 'section' &&
+        anchor.x >= c.x &&
+        anchor.x <= c.x + c.w &&
+        anchor.y >= c.y &&
+        anchor.y <= c.y + c.h
+    );
+    return {
+      sectionId: sec?.id || null,
+      sectionTitle: sec?.title || 'Geral',
+      point: { x: anchor.x, y: anchor.y },
+      card: hitCard
+        ? {
+            id: hitCard.id,
+            type: hitCard.type,
+            title: hitCard.title || hitCard.id,
+            src: hitCard.src || undefined,
+            caption: hitCard.caption || undefined,
+          }
+        : null,
+    };
+  }
+  return { sectionTitle: 'Geral', card: null };
+}
+
+function normalizeThreadAnchor(board, input) {
+  if (input.anchor?.type === 'card' && input.anchor.cardId) {
+    return { type: 'card', cardId: String(input.anchor.cardId) };
+  }
+  if (
+    input.anchor?.type === 'point' &&
+    typeof input.anchor.x === 'number' &&
+    typeof input.anchor.y === 'number'
+  ) {
+    return { type: 'point', x: Math.round(input.anchor.x), y: Math.round(input.anchor.y) };
+  }
+  if (input.cardId) {
+    return { type: 'card', cardId: String(input.cardId) };
+  }
+  if (typeof input.x === 'number' && typeof input.y === 'number') {
+    return { type: 'point', x: Math.round(input.x), y: Math.round(input.y) };
+  }
+  const pos = resolveAutoPosition(board, { sectionId: input.sectionId, w: 40, h: 40 });
+  return { type: 'point', x: pos.x, y: pos.y };
+}
+
+export function addThreadToBoard(board, input, defaultAuthor = 'Human') {
+  const text = String(input.text || '').trim();
+  if (!text) throw new Error('Thread requires non-empty "text"');
+  if (!board.threads) board.threads = [];
+
+  const anchor = normalizeThreadAnchor(board, input);
+  if (anchor.type === 'card' && !(board.cards || []).some((c) => c.id === anchor.cardId)) {
+    throw new Error(`Card '${anchor.cardId}' not found`);
+  }
+
+  const now = new Date().toISOString();
+  const role = input.role === 'agent' ? 'agent' : 'human';
+  const author =
+    String(input.author || '').trim() || (role === 'agent' ? 'Agente' : defaultAuthor);
+
+  const message = {
+    id: uid('msg'),
+    author,
+    role,
+    text,
+    createdAt: now,
+  };
+
+  const thread = {
+    id: input.id || uid('thr'),
+    title: String(input.title || '').trim(),
+    status: 'open',
+    anchor,
+    messages: [message],
+    createdAt: now,
+    updatedAt: now,
+  };
+
+  board.threads.push(thread);
+  return { board, thread, message };
+}
+
+export function addThreadMessageToBoard(board, threadId, input, defaultAuthor = 'Human') {
+  const text = String(input.text || '').trim();
+  if (!text) throw new Error('Message requires non-empty "text"');
+  if (!board.threads) board.threads = [];
+
+  const thread = board.threads.find((t) => t.id === threadId);
+  if (!thread) return null;
+
+  const now = new Date().toISOString();
+  const role = input.role === 'agent' ? 'agent' : 'human';
+  const author =
+    String(input.author || '').trim() || (role === 'agent' ? 'Agente' : defaultAuthor);
+
+  const message = {
+    id: uid('msg'),
+    author,
+    role,
+    text,
+    createdAt: now,
+  };
+
+  if (!thread.messages) thread.messages = [];
+  thread.messages.push(message);
+  thread.updatedAt = now;
+  if (thread.status === 'resolved' && input.reopen !== false) {
+    thread.status = 'open';
+  }
+
+  return { board, thread, message };
+}
+
+export function patchThreadInBoard(board, threadId, patch) {
+  if (!board.threads) board.threads = [];
+  const idx = board.threads.findIndex((t) => t.id === threadId);
+  if (idx === -1) return null;
+
+  const current = board.threads[idx];
+  const updated = { ...current };
+  if (typeof patch?.title === 'string') updated.title = patch.title.trim();
+  if (patch?.status === 'open' || patch?.status === 'resolved') {
+    updated.status = patch.status;
+  }
+  if (patch?.anchor) {
+    updated.anchor = normalizeThreadAnchor(board, { anchor: patch.anchor });
+  }
+  updated.updatedAt = new Date().toISOString();
+
+  board.threads[idx] = updated;
+  return { board, thread: updated };
+}
+
+export function deleteThreadFromBoard(board, threadId) {
+  if (!board.threads) board.threads = [];
+  const before = board.threads.length;
+  board.threads = board.threads.filter((t) => t.id !== threadId);
+  if (board.threads.length === before) return null;
+  return { board, threadId };
 }

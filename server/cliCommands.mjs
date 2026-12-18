@@ -1,10 +1,14 @@
 import {
   addArrowToBoard,
   addCardToBoard,
+  addThreadMessageToBoard,
+  addThreadToBoard,
   buildBoardSummary,
   deleteArrowFromBoard,
   deleteCardFromBoard,
+  deleteThreadFromBoard,
   patchCardInBoard,
+  patchThreadInBoard,
   readBoard,
   writeBoard,
 } from './boardOps.mjs';
@@ -273,6 +277,159 @@ export async function runSubcommand(command, restArgv, config) {
     }
 
     throw new Error('Usage: frameboard arrow <add|delete> <boardId> [arrowId] [flags]');
+  }
+
+  if (command === 'thread') {
+    const action = positionals[0];
+    const boardId = positionals[1];
+
+    if (action === 'list' && boardId) {
+      const status = flags.status && flags.status !== 'all' ? flags.status : '';
+      const qs = status ? `?status=${encodeURIComponent(status)}` : '';
+      const api = await tryApi(
+        config.port,
+        'GET',
+        `/api/boards/${encodeURIComponent(boardId)}/threads${qs}`
+      );
+      if (api.live) {
+        console.log(JSON.stringify({ mode: 'live', ...api.data }, null, 2));
+        return;
+      }
+      const board = await readBoard(config, boardId);
+      let threads = board.threads || [];
+      if (status === 'open' || status === 'resolved') {
+        threads = threads.filter((t) => (t.status || 'open') === status);
+      }
+      console.log(JSON.stringify({ mode: 'offline', ok: true, boardId: board.id, threads }, null, 2));
+      return;
+    }
+
+    if (action === 'open' && boardId) {
+      const payload = {
+        title: flags.title || '',
+        text: flags.text || '',
+        role: flags.role || 'agent',
+        author: flags.author,
+        cardId: flags.card,
+        sectionId: flags.section,
+        x: toNum(flags.x),
+        y: toNum(flags.y),
+      };
+      const api = await tryApi(
+        config.port,
+        'POST',
+        `/api/boards/${encodeURIComponent(boardId)}/threads`,
+        payload
+      );
+      if (api.live) {
+        console.log(JSON.stringify({ mode: 'live', ...api.data }, null, 2));
+        return;
+      }
+      const board = await readBoard(config, boardId);
+      const result = addThreadToBoard(board, payload, config.author);
+      await writeBoard(config, result.board);
+      console.log(
+        JSON.stringify(
+          { mode: 'offline', ok: true, thread: result.thread, message: result.message },
+          null,
+          2
+        )
+      );
+      return;
+    }
+
+    if (action === 'reply' && boardId && positionals[2]) {
+      const threadId = positionals[2];
+      const payload = {
+        text: flags.text || '',
+        role: flags.role || 'agent',
+        author: flags.author,
+      };
+      const api = await tryApi(
+        config.port,
+        'POST',
+        `/api/boards/${encodeURIComponent(boardId)}/threads/${encodeURIComponent(threadId)}/messages`,
+        payload
+      );
+      if (api.live) {
+        console.log(JSON.stringify({ mode: 'live', ...api.data }, null, 2));
+        return;
+      }
+      const board = await readBoard(config, boardId);
+      const result = addThreadMessageToBoard(board, threadId, payload, config.author);
+      if (!result) throw new Error(`Thread '${threadId}' not found`);
+      await writeBoard(config, result.board);
+      console.log(
+        JSON.stringify(
+          { mode: 'offline', ok: true, thread: result.thread, message: result.message },
+          null,
+          2
+        )
+      );
+      return;
+    }
+
+    if ((action === 'resolve' || action === 'reopen') && boardId && positionals[2]) {
+      const threadId = positionals[2];
+      const status = action === 'resolve' ? 'resolved' : 'open';
+      const api = await tryApi(
+        config.port,
+        'PATCH',
+        `/api/boards/${encodeURIComponent(boardId)}/threads/${encodeURIComponent(threadId)}`,
+        { status }
+      );
+      if (api.live) {
+        console.log(JSON.stringify({ mode: 'live', ...api.data }, null, 2));
+        return;
+      }
+      const board = await readBoard(config, boardId);
+      const result = patchThreadInBoard(board, threadId, { status });
+      if (!result) throw new Error(`Thread '${threadId}' not found`);
+      await writeBoard(config, result.board);
+      console.log(JSON.stringify({ mode: 'offline', ok: true, thread: result.thread }, null, 2));
+      return;
+    }
+
+    if (action === 'delete' && boardId && positionals[2]) {
+      const threadId = positionals[2];
+      const api = await tryApi(
+        config.port,
+        'DELETE',
+        `/api/boards/${encodeURIComponent(boardId)}/threads/${encodeURIComponent(threadId)}`
+      );
+      if (api.live) {
+        console.log(JSON.stringify({ mode: 'live', ...api.data }, null, 2));
+        return;
+      }
+      const board = await readBoard(config, boardId);
+      const result = deleteThreadFromBoard(board, threadId);
+      if (!result) throw new Error(`Thread '${threadId}' not found`);
+      await writeBoard(config, result.board);
+      console.log(JSON.stringify({ mode: 'offline', ok: true, threadId }, null, 2));
+      return;
+    }
+
+    throw new Error(
+      'Usage: frameboard thread <open|reply|resolve|reopen|list|delete> <boardId> [threadId] [flags]'
+    );
+  }
+
+  if (command === 'listen') {
+    const code = positionals[0];
+    if (!code) throw new Error('Usage: frameboard listen <sessionCode> [--timeout <seconds>]');
+    const timeoutSec = toNum(flags.timeout) ?? 0;
+    const qs = timeoutSec > 0 ? `?timeout=${encodeURIComponent(String(timeoutSec))}` : '';
+    const url = `http://127.0.0.1:${config.port}/api/sessions/${encodeURIComponent(code)}/wait${qs}`;
+    const res = await fetch(url, {
+      method: 'GET',
+      signal: timeoutSec > 0 ? AbortSignal.timeout((timeoutSec + 5) * 1000) : undefined,
+    });
+    const data = await res.json();
+    if (!res.ok) {
+      throw new Error(data.error || `HTTP ${res.status}`);
+    }
+    console.log(JSON.stringify(data, null, 2));
+    return;
   }
 
   throw new Error(`Unknown command: ${command}`);

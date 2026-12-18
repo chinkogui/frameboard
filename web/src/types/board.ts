@@ -1,8 +1,43 @@
 export type RenderingMode = 'smooth' | 'pixel';
 export type CardBg = 'dark' | 'ground' | 'checker' | 'light';
 export type NoteRole = 'human' | 'agent' | 'todo' | 'decision';
-export type ToolType = 'select' | 'pan' | 'pen' | 'arrow' | 'eraser';
+export type ToolType = 'select' | 'pan' | 'pen' | 'arrow' | 'eraser' | 'comment';
 export type ThemeMode = 'light' | 'dark';
+export type ThreadRole = 'human' | 'agent';
+export type ThreadStatus = 'open' | 'resolved';
+
+export type ThreadAnchor =
+  | { type: 'card'; cardId: string }
+  | { type: 'point'; x: number; y: number };
+
+export interface ThreadMessage {
+  id: string;
+  author: string;
+  role: ThreadRole;
+  text: string;
+  createdAt: string;
+}
+
+export interface BoardThread {
+  id: string;
+  title?: string;
+  status: ThreadStatus;
+  anchor: ThreadAnchor;
+  messages: ThreadMessage[];
+  createdAt: string;
+  updatedAt: string;
+}
+
+export type SessionConnectionState = 'waiting' | 'connected' | 'busy';
+
+export interface SessionInfo {
+  code: string;
+  boardId: string;
+  state: SessionConnectionState;
+  pendingCount: number;
+  connectedAt: string | null;
+  lastActivityAt: string | null;
+}
 
 export interface AppConfig {
   title: string;
@@ -96,6 +131,7 @@ export interface Board {
   cards: BoardCardData[];
   arrows: Arrow[];
   strokes: Stroke[];
+  threads: BoardThread[];
 }
 
 export interface BoardSummary {

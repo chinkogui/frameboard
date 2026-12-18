@@ -7,15 +7,21 @@ import { generateContextMarkdown } from './markdown.mjs';
 import {
   addArrowToBoard,
   addCardToBoard,
+  addThreadMessageToBoard,
+  addThreadToBoard,
   buildBoardSummary,
   deleteArrowFromBoard,
   deleteCardFromBoard,
+  deleteThreadFromBoard,
   ensureBoardDirs,
   patchCardInBoard,
+  patchThreadInBoard,
   readBoard,
+  resolveThreadAnchorContext,
   sanitizeBoardId,
   writeBoard,
 } from './boardOps.mjs';
+import { createSessionHub } from './sessions.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_DIST_DIR = path.resolve(__dirname, '..', 'dist', 'web');
@@ -86,6 +92,10 @@ export function startServer(config) {
       }
     }
   }
+
+  const sessions = createSessionHub((info) => {
+    broadcast('session:status', info);
+  });
 
   const heartbeat = setInterval(() => {
     for (const client of sseClients) {
@@ -162,6 +172,7 @@ export function startServer(config) {
         cards: [],
         arrows: [],
         strokes: [],
+        threads: [],
       });
       broadcast('board:created', { boardId: board.id, title: board.title });
       return sendJson(res, 201, board);
@@ -258,6 +269,141 @@ export function startServer(config) {
       }
     }
 
+    const threadsMatch = pathname.match(/^\/api\/boards\/([a-zA-Z0-9_-]+)\/threads$/);
+    if (threadsMatch) {
+      const boardId = threadsMatch[1];
+      if (req.method === 'GET') {
+        try {
+          const board = await readBoard(config, boardId);
+          const statusFilter = urlObj.searchParams.get('status');
+          let threads = board.threads || [];
+          if (statusFilter === 'open' || statusFilter === 'resolved') {
+            threads = threads.filter((t) => (t.status || 'open') === statusFilter);
+          }
+          return sendJson(res, 200, { ok: true, boardId: board.id, threads });
+        } catch (err) {
+          return sendError(res, 404, String(err.message || err));
+        }
+      }
+      if (req.method === 'POST') {
+        try {
+          const board = await readBoard(config, boardId);
+          const body = JSON.parse((await readBody(req)) || '{}');
+          const result = addThreadToBoard(board, body, config.author);
+          await writeBoard(config, result.board);
+          broadcast('thread:added', { boardId: board.id, thread: result.thread });
+          if (result.message.role === 'human' && body.notify !== false) {
+            sessions.pushEvent(board.id, {
+              event: 'thread:opened',
+              boardId: board.id,
+              threadId: result.thread.id,
+              thread: result.thread,
+              message: result.message,
+              context: resolveThreadAnchorContext(result.board, result.thread.anchor),
+            });
+          }
+          return sendJson(res, 201, {
+            ok: true,
+            thread: result.thread,
+            message: result.message,
+          });
+        } catch (err) {
+          return sendError(res, 400, String(err.message || err));
+        }
+      }
+    }
+
+    const threadMessagesMatch = pathname.match(
+      /^\/api\/boards\/([a-zA-Z0-9_-]+)\/threads\/([a-zA-Z0-9_-]+)\/messages$/
+    );
+    if (threadMessagesMatch && req.method === 'POST') {
+      const boardId = threadMessagesMatch[1];
+      const threadId = threadMessagesMatch[2];
+      try {
+        const board = await readBoard(config, boardId);
+        const body = JSON.parse((await readBody(req)) || '{}');
+        const result = addThreadMessageToBoard(board, threadId, body, config.author);
+        if (!result) return sendError(res, 404, `Thread '${threadId}' not found`);
+        await writeBoard(config, result.board);
+        broadcast('thread:updated', { boardId: board.id, thread: result.thread });
+        if (result.message.role === 'human' && body.notify !== false) {
+          sessions.pushEvent(board.id, {
+            event: 'thread:replied',
+            boardId: board.id,
+            threadId: result.thread.id,
+            thread: result.thread,
+            message: result.message,
+            context: resolveThreadAnchorContext(result.board, result.thread.anchor),
+          });
+        }
+        return sendJson(res, 201, {
+          ok: true,
+          thread: result.thread,
+          message: result.message,
+        });
+      } catch (err) {
+        return sendError(res, 400, String(err.message || err));
+      }
+    }
+
+    const threadItemMatch = pathname.match(
+      /^\/api\/boards\/([a-zA-Z0-9_-]+)\/threads\/([a-zA-Z0-9_-]+)$/
+    );
+    if (threadItemMatch) {
+      const boardId = threadItemMatch[1];
+      const threadId = threadItemMatch[2];
+      try {
+        const board = await readBoard(config, boardId);
+        if (req.method === 'PATCH') {
+          const patch = JSON.parse((await readBody(req)) || '{}');
+          const result = patchThreadInBoard(board, threadId, patch);
+          if (!result) return sendError(res, 404, `Thread '${threadId}' not found`);
+          await writeBoard(config, result.board);
+          broadcast('thread:updated', { boardId: board.id, thread: result.thread });
+          return sendJson(res, 200, { ok: true, thread: result.thread });
+        }
+        if (req.method === 'DELETE') {
+          const result = deleteThreadFromBoard(board, threadId);
+          if (!result) return sendError(res, 404, `Thread '${threadId}' not found`);
+          await writeBoard(config, result.board);
+          broadcast('thread:deleted', { boardId: board.id, threadId });
+          return sendJson(res, 200, { ok: true, threadId });
+        }
+      } catch (err) {
+        return sendError(res, 404, String(err.message || err));
+      }
+    }
+
+    if (pathname === '/api/sessions' && req.method === 'POST') {
+      const body = JSON.parse((await readBody(req)) || '{}');
+      const boardId = sanitizeBoardId(body.boardId);
+      if (!boardId) return sendError(res, 400, 'Missing or invalid boardId');
+      const session = sessions.createOrGetSession(boardId, {
+        regenerate: Boolean(body.regenerate),
+      });
+      return sendJson(res, 200, { ok: true, session });
+    }
+
+    const sessionStatusMatch = pathname.match(/^\/api\/sessions\/([a-zA-Z0-9_-]+)\/status$/);
+    if (sessionStatusMatch && req.method === 'GET') {
+      const info = sessions.getSessionStatus(sessionStatusMatch[1]);
+      if (!info) return sendError(res, 404, `Session '${sessionStatusMatch[1]}' not found`);
+      return sendJson(res, 200, { ok: true, session: info });
+    }
+
+    const sessionWaitMatch = pathname.match(/^\/api\/sessions\/([a-zA-Z0-9_-]+)\/wait$/);
+    if (sessionWaitMatch && req.method === 'GET') {
+      const timeoutSec = Number(urlObj.searchParams.get('timeout') || 0);
+      const timeoutMs = Number.isFinite(timeoutSec) && timeoutSec > 0 ? timeoutSec * 1000 : 0;
+      const promise = sessions.waitForEvents(sessionWaitMatch[1], { timeoutMs, req });
+      if (!promise) {
+        return sendError(res, 404, `Session '${sessionWaitMatch[1]}' not found`);
+      }
+      const result = await promise;
+      if (result.aborted || res.writableEnded) return;
+      return sendJson(res, 200, result);
+    }
+
     const boardMatch = pathname.match(/^\/api\/boards\/([a-zA-Z0-9_-]+)$/);
     if (boardMatch) {
       const id = sanitizeBoardId(boardMatch[1]);
@@ -274,6 +420,12 @@ export function startServer(config) {
       if (req.method === 'PUT') {
         const body = JSON.parse((await readBody(req)) || '{}');
         body.id = id;
+        try {
+          const existing = await readBoard(config, id);
+          body.threads = existing.threads || [];
+        } catch {
+          if (!body.threads) body.threads = [];
+        }
         const saved = await writeBoard(config, body);
         return sendJson(res, 200, { ok: true, updatedAt: saved.updatedAt });
       }

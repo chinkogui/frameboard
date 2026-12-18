@@ -1,6 +1,6 @@
 import { useEffect } from 'react';
 import { useFrameboardStore } from '../store/useFrameboardStore';
-import type { Arrow, BoardCardData } from '../types/board';
+import type { Arrow, BoardCardData, BoardThread, SessionInfo } from '../types/board';
 
 export function useLiveSync() {
   useEffect(() => {
@@ -72,6 +72,51 @@ export function useLiveSync() {
     es.addEventListener('board:created', () => {
       const currentId = useFrameboardStore.getState().board?.id || null;
       void useFrameboardStore.getState().loadBoardList(currentId);
+    });
+
+    es.addEventListener('thread:added', (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent).data) as {
+          boardId: string;
+          thread: BoardThread;
+        };
+        useFrameboardStore.getState().applyRemoteThreadAdded(data.boardId, data.thread);
+      } catch {
+        // ignore
+      }
+    });
+
+    es.addEventListener('thread:updated', (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent).data) as {
+          boardId: string;
+          thread: BoardThread;
+        };
+        useFrameboardStore.getState().applyRemoteThreadUpdated(data.boardId, data.thread);
+      } catch {
+        // ignore
+      }
+    });
+
+    es.addEventListener('thread:deleted', (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent).data) as {
+          boardId: string;
+          threadId: string;
+        };
+        useFrameboardStore.getState().applyRemoteThreadDeleted(data.boardId, data.threadId);
+      } catch {
+        // ignore
+      }
+    });
+
+    es.addEventListener('session:status', (ev) => {
+      try {
+        const data = JSON.parse((ev as MessageEvent).data) as SessionInfo;
+        useFrameboardStore.getState().applyRemoteSessionStatus(data);
+      } catch {
+        // ignore
+      }
     });
 
     return () => {

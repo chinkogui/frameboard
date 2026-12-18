@@ -4,7 +4,7 @@ import { startServer } from '../server/server.mjs';
 import { runSubcommand } from '../server/cliCommands.mjs';
 
 const rawArgv = process.argv.slice(2);
-const SUBCOMMANDS = new Set(['summary', 'note', 'card', 'arrow']);
+const SUBCOMMANDS = new Set(['summary', 'note', 'card', 'arrow', 'thread', 'listen']);
 const first = rawArgv[0];
 
 if (first && SUBCOMMANDS.has(first)) {

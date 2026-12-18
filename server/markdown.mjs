@@ -7,6 +7,14 @@ export function generateContextMarkdown(board, author = 'Human') {
   lines.push(`- **Total Cards**: ${(board.cards || []).length}`);
   lines.push(`- **Total Arrows**: ${(board.arrows || []).length}`);
   lines.push(`- **Total Redline Strokes**: ${(board.strokes || []).length}`);
+  const allThreads = board.threads || [];
+  const openThreads = allThreads.filter((t) => (t.status || 'open') === 'open');
+  const resolvedThreads = allThreads.filter((t) => t.status === 'resolved');
+  if (allThreads.length > 0) {
+    lines.push(
+      `- **Threads**: ${openThreads.length} abertas / ${resolvedThreads.length} resolvidas`
+    );
+  }
   lines.push('');
 
   const sections = (board.cards || []).filter((c) => c.type === 'section');
@@ -102,6 +110,29 @@ export function generateContextMarkdown(board, author = 'Human') {
       );
     }
     lines.push('');
+  }
+
+  if (openThreads.length > 0) {
+    lines.push('## Threads Abertas');
+    for (const t of openThreads) {
+      let anchorDesc = 'Canvas';
+      if (t.anchor?.type === 'card') {
+        const c = (board.cards || []).find((card) => card.id === t.anchor.cardId);
+        anchorDesc = c
+          ? `Card **${c.title || c.id}** (\`${c.id}\`) na seção **${findSectionFor(c)}**`
+          : `Card \`${t.anchor.cardId}\``;
+      } else if (t.anchor?.type === 'point') {
+        const fake = { x: t.anchor.x, y: t.anchor.y };
+        anchorDesc = `Pin (${t.anchor.x}, ${t.anchor.y}) na seção **${findSectionFor(fake)}**`;
+      }
+      lines.push(`### ${t.title || `Thread \`${t.id}\``} (\`${t.id}\`) — ${anchorDesc}`);
+      for (const m of t.messages || []) {
+        lines.push(
+          `- **${m.author || (m.role === 'agent' ? 'Agente' : author)}** *(${m.role})*: ${String(m.text || '').replace(/\n+/g, ' ')}`
+        );
+      }
+      lines.push('');
+    }
   }
 
   return lines.join('\n');

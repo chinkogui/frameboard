@@ -13,6 +13,7 @@ import { NoteCardItem } from './NoteCardItem';
 import { SectionCardItem } from './SectionCardItem';
 import { SpriteCardItem } from './SpriteCardItem';
 import { StrokesLayer } from './StrokesLayer';
+import { ThreadsLayer } from './ThreadsLayer';
 
 interface CanvasViewportProps {
   viewportRef: RefObject<HTMLDivElement | null>;
@@ -26,6 +27,7 @@ export function CanvasViewport({ viewportRef }: CanvasViewportProps) {
   const setViewport = useFrameboardStore((s) => s.setViewport);
   const setSelectedId = useFrameboardStore((s) => s.setSelectedId);
   const addStroke = useFrameboardStore((s) => s.addStroke);
+  const startDraftThread = useFrameboardStore((s) => s.startDraftThread);
 
   const [spaceDown, setSpaceDown] = useState(false);
   const [panning, setPanning] = useState(false);
@@ -152,6 +154,16 @@ export function CanvasViewport({ viewportRef }: CanvasViewportProps) {
       return;
     }
 
+    if (tool === 'comment' && e.button === 0) {
+      e.preventDefault();
+      const rect = viewportRef.current.getBoundingClientRect();
+      const vp = board.viewport;
+      const x = Math.round((e.clientX - rect.left - vp.x) / vp.zoom);
+      const y = Math.round((e.clientY - rect.top - vp.y) / vp.zoom);
+      startDraftThread({ type: 'point', x, y });
+      return;
+    }
+
     if (tool === 'pen' && e.button === 0) {
       e.preventDefault();
       const rect = viewportRef.current.getBoundingClientRect();
@@ -183,7 +195,7 @@ export function CanvasViewport({ viewportRef }: CanvasViewportProps) {
     ? 'cursor-grabbing'
     : spaceDown || tool === 'pan'
       ? 'cursor-grab'
-      : tool === 'pen' || tool === 'arrow'
+      : tool === 'pen' || tool === 'arrow' || tool === 'comment'
         ? 'cursor-crosshair'
         : 'cursor-default';
 
@@ -226,6 +238,7 @@ export function CanvasViewport({ viewportRef }: CanvasViewportProps) {
           </div>
 
           <StrokesLayer draftStroke={draftStroke} />
+          <ThreadsLayer />
         </div>
       ) : (
         <div className="flex h-full w-full flex-col items-center justify-center gap-3 text-center">

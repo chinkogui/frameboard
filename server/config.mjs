@@ -72,6 +72,8 @@ Usage:
   frameboard note add <boardId> [flags]        Add a note card (live SSE if server is up)
   frameboard card <add|patch|delete> <boardId> [cardId] [flags]
   frameboard arrow <add|delete> <boardId> [arrowId] [flags]
+  frameboard thread <open|reply|resolve|reopen|list|delete> <boardId> [threadId] [flags]
+  frameboard listen <sessionCode> [--timeout <sec>]  Wait for live events from paired board
 
 Server Options:
   --root <path>              Project root directory (default: cwd)
