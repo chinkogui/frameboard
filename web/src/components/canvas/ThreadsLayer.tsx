@@ -1,7 +1,10 @@
 import { useFrameboardStore } from '../../store/useFrameboardStore';
+import type { BoardThread } from '../../types/board';
+
+const EMPTY_THREADS: BoardThread[] = [];
 
 export function ThreadsLayer() {
-  const threads = useFrameboardStore((s) => s.board?.threads || []);
+  const threads = useFrameboardStore((s) => s.board?.threads ?? EMPTY_THREADS);
   const activeThreadId = useFrameboardStore((s) => s.activeThreadId);
   const draftThreadAnchor = useFrameboardStore((s) => s.draftThreadAnchor);
   const openThreadDrawer = useFrameboardStore((s) => s.openThreadDrawer);

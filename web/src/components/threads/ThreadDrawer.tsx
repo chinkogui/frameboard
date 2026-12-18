@@ -8,7 +8,10 @@ import {
   type ReactNode,
 } from 'react';
 import { useFrameboardStore } from '../../store/useFrameboardStore';
-import type { BoardThread, ThreadAnchor } from '../../types/board';
+import type { BoardCardData, BoardThread, ThreadAnchor } from '../../types/board';
+
+const EMPTY_CARDS: BoardCardData[] = [];
+const EMPTY_THREADS: BoardThread[] = [];
 
 interface ThreadDrawerContextValue {
   onFocusAnchor: (anchor: ThreadAnchor) => void;
@@ -32,7 +35,7 @@ function formatTime(iso: string): string {
 }
 
 function useAnchorLabel(anchor: ThreadAnchor): string {
-  const cards = useFrameboardStore((s) => s.board?.cards || []);
+  const cards = useFrameboardStore((s) => s.board?.cards ?? EMPTY_CARDS);
   if (anchor.type === 'card') {
     const card = cards.find((c) => c.id === anchor.cardId);
     return card ? `Card: ${card.title || card.id}` : `Card: ${anchor.cardId}`;
@@ -369,7 +372,7 @@ function ThreadDrawerListItem({ thread }: { thread: BoardThread }) {
 
 function ThreadDrawerList() {
   const [filter, setFilter] = useState<'open' | 'resolved'>('open');
-  const threads = useFrameboardStore((s) => s.board?.threads || []);
+  const threads = useFrameboardStore((s) => s.board?.threads ?? EMPTY_THREADS);
   const setTool = useFrameboardStore((s) => s.setTool);
 
   const openThreads = threads.filter((t) => t.status === 'open');
@@ -445,7 +448,7 @@ export function BoardThreadPanel({
 }: {
   onFocusAnchor: (anchor: ThreadAnchor) => void;
 }) {
-  const threads = useFrameboardStore((s) => s.board?.threads || []);
+  const threads = useFrameboardStore((s) => s.board?.threads ?? EMPTY_THREADS);
   const activeThreadId = useFrameboardStore((s) => s.activeThreadId);
   const draftThreadAnchor = useFrameboardStore((s) => s.draftThreadAnchor);
   const openThreadDrawer = useFrameboardStore((s) => s.openThreadDrawer);

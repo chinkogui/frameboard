@@ -5,8 +5,10 @@ import {
   type ReactNode,
 } from 'react';
 import { useFrameboardStore } from '../../store/useFrameboardStore';
-import type { BoardCardData, CardBg } from '../../types/board';
+import type { BoardCardData, BoardThread, CardBg } from '../../types/board';
 import { resolveRepoUrl } from '../../api/client';
+
+const EMPTY_THREADS: BoardThread[] = [];
 
 interface BoardCardContextValue {
   card: BoardCardData;
@@ -218,7 +220,7 @@ function BoardCardTitle({
 
 function BoardCardActions({ children }: { children: ReactNode }) {
   const { card } = useBoardCardContext();
-  const threads = useFrameboardStore((s) => s.board?.threads || []);
+  const threads = useFrameboardStore((s) => s.board?.threads ?? EMPTY_THREADS);
   const openThreadDrawer = useFrameboardStore((s) => s.openThreadDrawer);
   const startDraftThread = useFrameboardStore((s) => s.startDraftThread);
 

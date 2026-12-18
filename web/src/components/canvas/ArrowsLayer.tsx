@@ -1,8 +1,12 @@
 import { useFrameboardStore } from '../../store/useFrameboardStore';
+import type { Arrow, BoardCardData } from '../../types/board';
+
+const EMPTY_CARDS: BoardCardData[] = [];
+const EMPTY_ARROWS: Arrow[] = [];
 
 export function ArrowsLayer() {
-  const cards = useFrameboardStore((s) => s.board?.cards || []);
-  const arrows = useFrameboardStore((s) => s.board?.arrows || []);
+  const cards = useFrameboardStore((s) => s.board?.cards ?? EMPTY_CARDS);
+  const arrows = useFrameboardStore((s) => s.board?.arrows ?? EMPTY_ARROWS);
   const tool = useFrameboardStore((s) => s.tool);
   const deleteArrow = useFrameboardStore((s) => s.deleteArrow);
 

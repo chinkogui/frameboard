@@ -1,6 +1,8 @@
 import { useFrameboardStore } from '../../store/useFrameboardStore';
 import type { Stroke } from '../../types/board';
 
+const EMPTY_STROKES: Stroke[] = [];
+
 function buildPath(stroke: Stroke): string {
   return stroke.points
     .map((p, i) => `${i === 0 ? 'M' : 'L'} ${p.x.toFixed(1)} ${p.y.toFixed(1)}`)
@@ -8,7 +10,7 @@ function buildPath(stroke: Stroke): string {
 }
 
 export function StrokesLayer({ draftStroke }: { draftStroke: Stroke | null }) {
-  const strokes = useFrameboardStore((s) => s.board?.strokes || []);
+  const strokes = useFrameboardStore((s) => s.board?.strokes ?? EMPTY_STROKES);
   const tool = useFrameboardStore((s) => s.tool);
   const deleteStroke = useFrameboardStore((s) => s.deleteStroke);
   const isEraser = tool === 'eraser';
